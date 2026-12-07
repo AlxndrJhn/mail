@@ -925,13 +925,9 @@ export default function mainStoreActions() {
 
 				const mailbox = this.getMailbox(mailboxId)
 
-				// Skip superfluous requests if using passwordless authentication. They will fail anyway.
-				const passwordIsUnavailable = this.getPreference('password-is-unavailable', false)
-				const isDisabled = (account) => passwordIsUnavailable && !!account.provisioningId
-
 				if (mailbox.isUnified) {
 					return Promise.all(this.getAccounts
-						.filter((account) => !account.isUnified && !isDisabled(account))
+						.filter((account) => !account.isUnified)
 						.map((account) => Promise.all(this
 							.getMailboxes(account.id)
 							.filter((mb) => mb.specialRole === mailbox.specialRole)
@@ -943,7 +939,7 @@ export default function mainStoreActions() {
 				} else if (mailbox.isPriorityInbox && query === undefined) {
 					return Promise.all(getPrioritySearchQueries().map((query) => {
 						return Promise.all(this.getAccounts
-							.filter((account) => !account.isUnified && !isDisabled(account))
+							.filter((account) => !account.isUnified)
 							.map((account) => Promise.all(this
 								.getMailboxes(account.id)
 								.filter((mb) => mb.specialRole === mailbox.specialRole)
@@ -1038,13 +1034,9 @@ export default function mainStoreActions() {
 			})
 		},
 		async syncInboxes() {
-			// Skip superfluous requests if using passwordless authentication. They will fail anyway.
-			const passwordIsUnavailable = this.getPreference('password-is-unavailable', false)
-			const isDisabled = (account) => passwordIsUnavailable && !!account.provisioningId
-
 			return handleHttpAuthErrors(async () => {
 				const results = await Promise.all(this.getAccounts
-					.filter((a) => !a.isUnified && !isDisabled(a))
+					.filter((a) => !a.isUnified)
 					.map((account) => {
 						return Promise.all(this.getMailboxes(account.id).map(async (mailbox) => {
 							if (mailbox.specialRole !== 'inbox') {
@@ -2484,9 +2476,6 @@ export default function mainStoreActions() {
 		},
 		setGoogleOauthUrlMutation(url) {
 			this.googleOauthUrl = url
-		},
-		setMasterPasswordEnabledMutation(value) {
-			this.masterPasswordEnabled = value
 		},
 		setMicrosoftOauthUrlMutation(url) {
 			this.microsoftOauthUrl = url
