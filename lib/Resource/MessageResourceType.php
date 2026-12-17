@@ -25,7 +25,7 @@ use function strlen;
 /**
  * A sent mail with all its copies, the ID of the resource is the governance reference signed into the mail.
  *
- * The sender has every permission, every other user holding a copy may read it.
+ * The sender has every permission, every other user holding a copy may read, download and forward it.
  */
 class MessageResourceType implements IResourceType {
 	public const ID = 'mail:message';
@@ -54,6 +54,7 @@ class MessageResourceType implements IResourceType {
 			CorePermission::DOWNLOAD,
 			CorePermission::Update->value,
 			CorePermission::Delete->value,
+			CorePermission::Share->value,
 		];
 	}
 
@@ -97,12 +98,14 @@ class MessageResourceType implements IResourceType {
 
 	/**
 	 * Access of a user holding a copy of the mail, only the sender may change it.
+	 *
+	 * @param non-empty-string $userId
 	 */
 	public function getAccessEntry(string $userId, bool $isSender): AccessEntry {
 		return new AccessEntry(
 			AccessEntry::RECIPIENT_USER,
 			$userId,
-			$isSender ? $this->getPermissionIds() : [CorePermission::Read->value, CorePermission::DOWNLOAD],
+			$isSender ? $this->getPermissionIds() : [CorePermission::Read->value, CorePermission::DOWNLOAD, CorePermission::Share->value],
 		);
 	}
 }

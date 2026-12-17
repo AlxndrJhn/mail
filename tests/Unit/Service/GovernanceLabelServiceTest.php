@@ -24,6 +24,7 @@ use OCA\Mail\Exception\GovernanceLabelNotInheritableException;
 use OCA\Mail\Exception\ServiceException;
 use OCA\Mail\Resource\MessageResourceType;
 use OCA\Mail\Service\GovernanceLabelService;
+use OCA\Mail\Service\MessagePermissionService;
 use OCP\Actor\Actor;
 use OCP\Actor\Principal;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -47,6 +48,8 @@ final class GovernanceLabelServiceTest extends TestCase {
 	private ILabelManager&MockObject $labelManager;
 	private ISecureRandom&MockObject $secureRandom;
 	private MessageMapper&MockObject $messageMapper;
+	private MessagePermissionService&MockObject $messagePermissionService;
+	private bool $forwardAllowed = true;
 	private GovernanceLabelService $service;
 
 	protected function setUp(): void {
@@ -69,6 +72,9 @@ final class GovernanceLabelServiceTest extends TestCase {
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')
 			->willReturnArgument(0);
+		$this->messagePermissionService = $this->createMock(MessagePermissionService::class);
+		$this->messagePermissionService->method('canForward')
+			->willReturnCallback(fn (): bool => $this->forwardAllowed);
 		$this->service = new GovernanceLabelService(
 			$container,
 			$crypto,
@@ -76,6 +82,7 @@ final class GovernanceLabelServiceTest extends TestCase {
 			$this->createMock(LoggerInterface::class),
 			$this->messageMapper,
 			$l10n,
+			$this->messagePermissionService,
 		);
 	}
 
@@ -323,6 +330,30 @@ final class GovernanceLabelServiceTest extends TestCase {
 		$this->service->setRequestedLabel('alice', $message, null, null, [1, 2]);
 	}
 
+	public function testSetRequestedLabelRejectsMessageNotAllowedToForward(): void {
+		$message = new LocalMessage();
+		$this->mockForwardedMessages([1 => self::SOURCE_REF, 2 => null]);
+		$this->mockGovernance([self::SOURCE_REF => '42'], ['42']);
+		$this->forwardAllowed = false;
+
+		$this->expectException(GovernanceLabelNotInheritableException::class);
+		$this->expectExceptionMessage('The sensitivity label of the message does not allow you to forward it.');
+
+		$this->service->setRequestedLabel('alice', $message, null, null, [1, 2]);
+	}
+
+	public function testSetRequestedLabelChecksForwardingOfLabelledMessages(): void {
+		$message = new LocalMessage();
+		$this->mockForwardedMessages([1 => self::SOURCE_REF, 2 => null]);
+		$this->mockGovernance([self::SOURCE_REF => '42'], ['42']);
+		$this->messagePermissionService->expects(self::once())
+			->method('canForward')
+			->with('alice', [self::SOURCE_REF])
+			->willReturn(true);
+
+		$this->service->setRequestedLabel('alice', $message, null, null, [1, 2]);
+	}
+
 	public function testSetRequestedLabelRejectsForeignMessage(): void {
 		$message = new LocalMessage();
 		$this->mockForwardedMessages([1 => self::SOURCE_REF]);
@@ -374,6 +405,18 @@ final class GovernanceLabelServiceTest extends TestCase {
 		$message->setGovernanceLabelId('42');
 		$message->setGovernanceSourceRefs(self::SOURCE_REF);
 		$this->mockGovernance([self::SOURCE_REF => '42'], []);
+
+		$this->expectException(ServiceException::class);
+
+		$this->service->verifyInheritedLabel('alice', $message);
+	}
+
+	public function testVerifyInheritedLabelFailsWhenForwardingIsNoLongerAllowed(): void {
+		$message = new LocalMessage();
+		$message->setGovernanceLabelId('42');
+		$message->setGovernanceSourceRefs(self::SOURCE_REF);
+		$this->mockGovernance([self::SOURCE_REF => '42'], ['42']);
+		$this->forwardAllowed = false;
 
 		$this->expectException(ServiceException::class);
 
